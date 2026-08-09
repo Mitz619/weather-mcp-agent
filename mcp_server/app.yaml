@@ -42,6 +42,6 @@ env:
   # api.weather.gov rejects requests without a descriptive User-Agent.
   # Put a real contact address here before deploying.
   - name: WEATHER_USER_AGENT
-    value: "databricks-weather-mcp/1.0 (bootcamp homework; contact: you@example.com)"
+    value: "databricks-weather-mcp/1.0 (bootcamp homework; contact: mithunkarthick897@hotmail.com)"
   - name: WEATHER_HTTP_TIMEOUT
     value: "15"
