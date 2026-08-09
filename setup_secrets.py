@@ -26,15 +26,19 @@ try:
 except Exception as exc:
     print(f"Scope {SCOPE!r} already exists (or could not be created): {exc}")
 
+# This app runs against its own database inside the shared Lakebase project,
+# so it gets its own secret key. Do NOT overwrite "lakebase-url" - the other
+# apps still point at databricks_postgres through that key.
+#
 # Example value (note: no trailing whitespace - a stray newline here makes
 # Postgres reject the sslmode parameter with a confusing error):
-#   postgresql://ROLE:PASSWORD@HOST.database.cloud.databricks.com:5432/databricks_postgres?sslmode=require
+#   postgresql://ROLE:PASSWORD@HOST.database.cloud.databricks.com:5432/weather_mcp?sslmode=require
 w.secrets.put_secret(
     scope=SCOPE,
-    key="lakebase-url",
-    string_value=getpass.getpass("Paste your Lakebase URL: ").strip(),
+    key="lakebase-url-mcp",
+    string_value=getpass.getpass("Paste your weather_mcp Lakebase URL: ").strip(),
 )
-print("Stored database/lakebase-url")
+print("Stored database/lakebase-url-mcp")
 
 # Let the app service principal read the scope.
 w.secrets.put_acl(

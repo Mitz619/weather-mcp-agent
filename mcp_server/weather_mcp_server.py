@@ -51,6 +51,13 @@ logger = logging.getLogger("weather-mcp-server")
 # a database (the weather tools themselves have no Lakebase dependency).
 LOG_TOOL_CALLS = os.environ.get("LOG_TOOL_CALLS", "true").lower() == "true"
 
+# search_alert_history reads the harvested alert archive. Postgres can't query
+# across databases, so if this app's database doesn't contain (or can't reach)
+# the alert tables, the tool is left unregistered rather than exposed as a tool
+# that always errors - an agent that can't see a tool won't call it and won't
+# have to explain a failure to the user.
+ALERT_SEARCH_ENABLED = os.environ.get("ALERT_SEARCH_ENABLED", "true").lower() == "true"
+
 _request_context: ContextVar[dict] = ContextVar("request_context", default={})
 
 mcp = FastMCP("weather-forecast")
@@ -382,7 +389,6 @@ def get_active_alerts(location: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
-@mcp.tool
 def search_alert_history(query: str, limit: int = 5, event_type: str = "") -> dict:
     """
     Semantic search over previously harvested NWS alerts stored in Lakebase.
@@ -426,6 +432,19 @@ def search_alert_history(query: str, limit: int = 5, event_type: str = "") -> di
         "model": alert_store.EMBEDDING_MODEL,
         "results": rows,
     }
+
+
+# Registered as an MCP tool only when the alert archive is actually reachable
+# from this app's database. mcp.tool() works as a plain function here, which is
+# all @mcp.tool does above.
+if ALERT_SEARCH_ENABLED:
+    search_alert_history = mcp.tool(search_alert_history)
+else:
+    logger.info(
+        "ALERT_SEARCH_ENABLED=false - search_alert_history is not registered. "
+        "Set it true once the harvested alert tables are reachable from the "
+        "database in LAKEBASE_SECRET_KEY."
+    )
 
 
 # ---------------------------------------------------------------------------

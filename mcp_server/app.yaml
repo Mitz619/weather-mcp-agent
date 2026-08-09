@@ -10,10 +10,16 @@ resources:
 env:
   # Lakebase URL secret (scope/key only - the value is read at runtime by
   # lakebase.py via WorkspaceClient().secrets.get_secret()).
+  #
+  # This project runs against its OWN Lakebase database, so it uses its own
+  # secret key. Do NOT reuse "lakebase-url" - that one points at
+  # databricks_postgres and is shared with the other apps. The new value is the
+  # same host, port and role with a different database name on the end:
+  #   postgresql://ROLE:PASSWORD@HOST:5432/weather_mcp?sslmode=require
   - name: LAKEBASE_SECRET_SCOPE
     value: "database"
   - name: LAKEBASE_SECRET_KEY
-    value: "lakebase-url"
+    value: "lakebase-url-mcp"
 
   # Set to "false" to run the weather tools with no Lakebase dependency at all.
   - name: LOG_TOOL_CALLS
@@ -21,9 +27,13 @@ env:
   - name: QUERY_LOG_TABLE
     value: "weather_agent_queries"
 
-  # Compatibility view over the existing harvested-alert tables.
-  # See sql/schema_weather.sql - point the view at your real tables and this
-  # value never has to change.
+  # Postgres cannot query across databases. If the harvested alert tables live
+  # in a DIFFERENT database from the one above, leave this "false" and the
+  # search_alert_history tool is not registered at all - better than exposing a
+  # tool that always fails. Set it "true" once the alert data is reachable from
+  # this database. See sql/schema_weather.sql.
+  - name: ALERT_SEARCH_ENABLED
+    value: "false"
   - name: ALERT_SEARCH_VIEW
     value: "mcp_alert_search"
   - name: EMBEDDING_MODEL
