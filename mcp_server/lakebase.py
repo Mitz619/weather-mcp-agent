@@ -27,6 +27,13 @@ _w = WorkspaceClient()
 _SCOPE = os.environ.get("LAKEBASE_SECRET_SCOPE", "database")
 _KEY = os.environ.get("LAKEBASE_SECRET_KEY", "lakebase-url")
 
+# On Free Edition, Lakebase scales to zero. The first connection after an idle
+# period has to wake the compute, which can take tens of seconds. Nothing here
+# is on a user-visible critical path (the weather tools work without a
+# database), so fail fast rather than let a sleeping database hold a request
+# open until the MCP gateway resets the stream.
+_CONNECT_TIMEOUT = int(os.environ.get("LAKEBASE_CONNECT_TIMEOUT", "5"))
+
 __all__ = ["Json", "get_connection", "run_query", "run_write"]
 
 
@@ -46,7 +53,11 @@ def _lakebase_url() -> str:
 @contextmanager
 def get_connection():
     """Yield a raw psycopg2 connection with a RealDictCursor factory."""
-    conn = psycopg2.connect(_lakebase_url(), cursor_factory=RealDictCursor)
+    conn = psycopg2.connect(
+        _lakebase_url(),
+        cursor_factory=RealDictCursor,
+        connect_timeout=_CONNECT_TIMEOUT,
+    )
     try:
         yield conn
     finally:

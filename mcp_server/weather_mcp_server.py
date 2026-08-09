@@ -33,6 +33,7 @@ Run locally:
 
 import logging
 import os
+import threading
 from contextvars import ContextVar
 
 from fastmcp import FastMCP
@@ -91,8 +92,27 @@ def _end_user_email():
 
 
 def _log(tool_name, **kwargs):
-    if LOG_TOOL_CALLS:
-        alert_store.log_tool_call(tool_name, user_email=_end_user_email(), **kwargs)
+    """
+    Record a tool call without blocking the response.
+
+    Logging used to run inline, which meant a Lakebase instance waking from
+    scale-to-zero could hold the request open long enough for the MCP gateway
+    to reset the stream (RST_STREAM / INTERNAL_ERROR) - even though the weather
+    data had already been fetched successfully. The log is telemetry, so it
+    goes to a daemon thread and the tool returns immediately.
+
+    The end-user identity is read here, on the request thread, because the
+    ContextVar holding it isn't visible from the worker thread.
+    """
+    if not LOG_TOOL_CALLS:
+        return
+
+    user_email = _end_user_email()
+
+    def _write():
+        alert_store.log_tool_call(tool_name, user_email=user_email, **kwargs)
+
+    threading.Thread(target=_write, daemon=True, name=f"log-{tool_name}").start()
 
 
 def _error(tool_name, message, location_input=None):

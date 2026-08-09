@@ -54,6 +54,17 @@ NWS_COUNTRIES = {"US", "PR", "VI", "GU", "AS", "MP"}
 _LATLON_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$")
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
 
+# A cold call makes four sequential HTTP hops: geocode -> NWS gridpoint ->
+# station list -> latest observation. Only the last one is actually live data;
+# a city's coordinates, its NWS gridpoint and its nearest station don't change.
+# Caching the first three in process turns a repeat call into a single request,
+# which is the difference between comfortably inside the MCP gateway's timeout
+# and not. Process-local and unbounded on purpose: the key space is however
+# many distinct places one agent asks about, and the app restarts daily anyway.
+_GEOCODE_CACHE: dict[str, dict] = {}
+_POINTS_CACHE: dict[str, dict | None] = {}
+_STATION_CACHE: dict[str, tuple[str, str] | None] = {}
+
 # WMO weather interpretation codes used by Open-Meteo.
 WMO_CODES = {
     0: "Clear sky",
@@ -229,6 +240,10 @@ def resolve_location(location: str) -> dict:
             "timezone": "auto",
         }
 
+    cache_key = raw.lower()
+    if cache_key in _GEOCODE_CACHE:
+        return dict(_GEOCODE_CACHE[cache_key], query=raw)
+
     payload = _get_json(
         GEOCODE_URL,
         params={"name": raw, "count": 1, "language": "en", "format": "json"},
@@ -242,7 +257,7 @@ def resolve_location(location: str) -> dict:
         )
 
     hit = results[0]
-    return {
+    resolved = {
         "query": raw,
         "name": hit.get("name"),
         "latitude": hit.get("latitude"),
@@ -252,6 +267,8 @@ def resolve_location(location: str) -> dict:
         "country_code": hit.get("country_code"),
         "timezone": hit.get("timezone", "auto"),
     }
+    _GEOCODE_CACHE[cache_key] = resolved
+    return resolved
 
 
 def _display_name(loc):
@@ -266,12 +283,21 @@ def _nws_eligible(loc):
 
 def _nws_points(loc):
     """Fetch the NWS gridpoint metadata for a location, or None if not covered."""
+    key = f"{loc['latitude']:.4f},{loc['longitude']:.4f}"
+    if key in _POINTS_CACHE:
+        return _POINTS_CACHE[key]
+
     try:
-        payload = _nws_get(f"/points/{loc['latitude']:.4f},{loc['longitude']:.4f}")
-        return payload.get("properties") or None
+        payload = _nws_get(f"/points/{key}")
+        points = payload.get("properties") or None
     except WeatherApiError as exc:
         logger.info("NWS gridpoint lookup failed for %s: %s", _display_name(loc), exc)
-        return None
+        # Cache the miss too - a location outside NWS coverage will be outside
+        # it on the next call as well, and re-asking costs a round trip.
+        points = None
+
+    _POINTS_CACHE[key] = points
+    return points
 
 
 # ---------------------------------------------------------------------------
@@ -297,18 +323,68 @@ def get_current_conditions(location: str) -> dict:
     return _open_meteo_current(loc)
 
 
-def _nws_current(loc):
-    points = _nws_points(loc)
-    if not points or not points.get("observationStations"):
+def _nearest_station(points):
+    """Resolve (and cache) the nearest observation station for a gridpoint."""
+    url = points.get("observationStations")
+    if not url:
+        return None
+    if url in _STATION_CACHE:
+        return _STATION_CACHE[url]
+
+    station = None
+    try:
+        stations = _nws_get(url)
+        features = stations.get("features") or []
+        if features:
+            station = (
+                features[0].get("id"),
+                (features[0].get("properties") or {}).get("name"),
+            )
+    except WeatherApiError as exc:
+        logger.info("NWS station lookup failed: %s", exc)
+
+    _STATION_CACHE[url] = station
+    return station
+
+
+def _open_meteo_condition(loc):
+    """
+    Fetch just a conditions description from Open-Meteo.
+
+    NWS stations report a `textDescription` only sometimes - an automated
+    station can return a perfectly good temperature, humidity and wind with a
+    blank sky condition, which surfaced to users as "Unknown". Rather than
+    discard good NWS measurements over one missing string, fill that one field
+    from Open-Meteo's weather code. Best-effort: never raises.
+    """
+    try:
+        payload = _get_json(
+            OPEN_METEO_URL,
+            params={
+                "latitude": loc["latitude"],
+                "longitude": loc["longitude"],
+                "current": "weather_code",
+                "timezone": "auto",
+            },
+            label="Open-Meteo",
+        )
+        return _describe_code((payload.get("current") or {}).get("weather_code"))
+    except Exception:
+        logger.info("Could not backfill conditions from Open-Meteo", exc_info=True)
         return None
 
+
+def _nws_current(loc):
+    points = _nws_points(loc)
+    if not points:
+        return None
+
+    station = _nearest_station(points)
+    if not station:
+        return None
+    station_id, station_name = station
+
     try:
-        stations = _nws_get(points["observationStations"])
-        features = stations.get("features") or []
-        if not features:
-            return None
-        station_id = features[0].get("id")
-        station_name = (features[0].get("properties") or {}).get("name")
         latest = _nws_get(f"{station_id}/observations/latest")
     except WeatherApiError as exc:
         logger.info("NWS observation lookup failed for %s: %s", _display_name(loc), exc)
@@ -326,12 +402,21 @@ def _nws_current(loc):
     if feels_c is None:
         feels_c = (props.get("windChill") or {}).get("value")
 
+    conditions = props.get("textDescription")
+    source = "National Weather Service (api.weather.gov)"
+    if not conditions or not conditions.strip():
+        conditions = _open_meteo_condition(loc)
+        if conditions:
+            source = "National Weather Service, conditions from Open-Meteo"
+        else:
+            conditions = "Not reported"
+
     return {
         "location": _location_out(loc, points),
-        "source": "National Weather Service (api.weather.gov)",
+        "source": source,
         "station": station_name or station_id,
         "observed_at": props.get("timestamp"),
-        "conditions": props.get("textDescription") or "Unknown",
+        "conditions": conditions,
         "temperature_c": round(temp_c, 1),
         "temperature_f": c_to_f(temp_c),
         "feels_like_c": round(feels_c, 1) if feels_c is not None else None,

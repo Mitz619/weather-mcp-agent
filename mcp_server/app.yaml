@@ -42,6 +42,19 @@ env:
   # api.weather.gov rejects requests without a descriptive User-Agent.
   # Put a real contact address here before deploying.
   - name: WEATHER_USER_AGENT
-    value: "databricks-weather-mcp/1.0 (bootcamp homework; contact: mithunkarthick897@hotmail.com)"
+    value: "databricks-weather-mcp/1.0 (bootcamp homework; contact: you@example.com)"
+  # Per-request cap. Kept tight because several requests can stack up inside a
+  # single tool call, and the MCP gateway resets the stream (RST_STREAM /
+  # INTERNAL_ERROR) if the whole call runs long.
   - name: WEATHER_HTTP_TIMEOUT
-    value: "15"
+    value: "10"
+
+  # Fail fast if Lakebase is asleep - logging is telemetry and runs off-thread,
+  # so it must never hold a weather response open.
+  - name: LAKEBASE_CONNECT_TIMEOUT
+    value: "5"
+
+  # Without this, Python buffers stdout and a crash traceback never reaches the
+  # app logs - the app just looks dead.
+  - name: PYTHONUNBUFFERED
+    value: "1"
