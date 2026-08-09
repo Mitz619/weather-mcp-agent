@@ -9,7 +9,7 @@ resources:
 
 env:
   - name: LAKEBASE_SECRET_SCOPE
-    value: "database"
+    value: "databricks_postgres"
   # Must match the MCP server - the dashboard reads the tool-call log the MCP
   # server writes, and that table lives in the weather_mcp database.
   - name: LAKEBASE_SECRET_KEY
