@@ -1,0 +1,37 @@
+command:
+  - "python"
+  - "weather_mcp_server.py"
+
+resources:
+  - name: requirements
+    source:
+      path: ./requirements.txt
+
+env:
+  # Lakebase URL secret (scope/key only - the value is read at runtime by
+  # lakebase.py via WorkspaceClient().secrets.get_secret()).
+  - name: LAKEBASE_SECRET_SCOPE
+    value: "database"
+  - name: LAKEBASE_SECRET_KEY
+    value: "lakebase-url"
+
+  # Set to "false" to run the weather tools with no Lakebase dependency at all.
+  - name: LOG_TOOL_CALLS
+    value: "true"
+  - name: QUERY_LOG_TABLE
+    value: "weather_agent_queries"
+
+  # Compatibility view over the existing harvested-alert tables.
+  # See sql/schema_weather.sql - point the view at your real tables and this
+  # value never has to change.
+  - name: ALERT_SEARCH_VIEW
+    value: "mcp_alert_search"
+  - name: EMBEDDING_MODEL
+    value: "sentence-transformers/all-MiniLM-L6-v2"
+
+  # api.weather.gov rejects requests without a descriptive User-Agent.
+  # Put a real contact address here before deploying.
+  - name: WEATHER_USER_AGENT
+    value: "databricks-weather-mcp/1.0 (bootcamp homework; contact: you@example.com)"
+  - name: WEATHER_HTTP_TIMEOUT
+    value: "15"

@@ -1,0 +1,20 @@
+command:
+  - "python"
+  - "app.py"
+
+resources:
+  - name: requirements
+    source:
+      path: ./requirements.txt
+
+env:
+  - name: LAKEBASE_SECRET_SCOPE
+    value: "database"
+  - name: LAKEBASE_SECRET_KEY
+    value: "lakebase-url"
+  - name: QUERY_LOG_TABLE
+    value: "weather_agent_queries"
+  - name: DEFAULT_LOCATION
+    value: "Chicago, IL"
+  - name: WEATHER_USER_AGENT
+    value: "databricks-weather-mcp/1.0 (bootcamp homework; contact: you@example.com)"

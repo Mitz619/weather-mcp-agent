@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather agent console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #11151c;
+    --panel: #181f29;
+    --panel-2: #1f2833;
+    --rule: #2c3744;
+    --text: #e4eaf1;
+    --muted: #8494a6;
+    --ok: #3ddc97;
+    --info: #5fa8ff;
+    --warn: #ffb020;
+    --severe: #ff5f4d;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  a { color: var(--info); }
+
+  .masthead {
+    border-bottom: 1px solid var(--rule);
+    padding: 20px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    align-items: baseline;
+  }
+  .masthead h1 {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .masthead p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 24px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .card > header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--rule);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .card > header h2 {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .card .body { padding: 18px; }
+
+  .lookup { display: flex; gap: 8px; }
+  input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    background: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 14px;
+    padding: 9px 12px;
+  }
+  input[type="text"]:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--info);
+    outline-offset: 2px;
+  }
+  button {
+    background: var(--info);
+    color: var(--ink);
+    border: 0;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 16px;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.08); }
+  button[disabled] { opacity: 0.5; cursor: default; }
+
+  .readout {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    margin: 20px 0 6px;
+  }
+  .temp {
+    font-family: var(--mono);
+    font-size: 46px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .temp span { font-size: 18px; color: var(--muted); }
+  .conditions { font-size: 15px; }
+  .place {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-top: 18px;
+  }
+  .metric { background: var(--panel-2); padding: 10px 12px; }
+  .metric dt {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 4px;
+  }
+  .metric dd { margin: 0; font-family: var(--mono); font-size: 16px; }
+
+  .verdict {
+    margin-top: 18px;
+    padding: 14px 16px;
+    border-radius: 8px;
+    background: var(--panel-2);
+    border-left: 3px solid var(--info);
+  }
+  .verdict .score {
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .verdict .score b { color: var(--text); font-weight: 600; }
+  .verdict p { margin: 6px 0 0; font-size: 14px; }
+  .verdict ul {
+    margin: 10px 0 0;
+    padding-left: 18px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; }
+  th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--rule);
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  th {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; }
+
+  .alert {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: rgba(255, 95, 77, 0.08);
+    border-left: 3px solid var(--severe);
+  }
+  .alert.moderate {
+    background: rgba(255, 176, 32, 0.08);
+    border-left-color: var(--warn);
+  }
+  .alert h3 { margin: 0 0 4px; font-size: 14px; }
+  .alert p { margin: 0; font-size: 13px; color: var(--muted); }
+
+  /* Tool-call log: the left rail colour encodes the outcome, so the shape of
+     a session is readable before you read a word of it. */
+  .log { max-height: 640px; overflow-y: auto; }
+  .call {
+    display: grid;
+    grid-template-columns: 3px 1fr auto;
+    gap: 0 14px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .call:last-child { border-bottom: 0; }
+  .call .rail { background: var(--ok); }
+  .call.error .rail { background: var(--severe); }
+  .call.judgment .rail { background: var(--warn); }
+  .call .content { padding: 12px 0 12px 4px; min-width: 0; }
+  .call .tool {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .call .headline {
+    font-family: var(--mono);
+    font-size: 15px;
+    margin-top: 3px;
+    word-break: break-word;
+  }
+  .call .meta {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 3px;
+    word-break: break-word;
+  }
+  .call time {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    padding: 12px 0;
+    white-space: nowrap;
+  }
+
+  .empty { color: var(--muted); font-size: 14px; padding: 8px 0; }
+  .error-note { color: var(--severe); font-size: 13px; font-family: var(--mono); }
+
+  @media (max-width: 860px) {
+    .wrap { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .call { animation: rise 240ms ease-out both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+  }
+</style>
+</head>
+<body>
+
+<div class="masthead">
+  <h1>weather-forecast MCP</h1>
+  <p>Every tool call the Agent Bricks agent makes, and the raw data behind it.</p>
+</div>
+
+<div class="wrap">
+
+  <section class="card">
+    <header>
+      <h2>Live lookup</h2>
+      <span class="place" id="source">—</span>
+    </header>
+    <div class="body">
+      <div class="lookup">
+        <input type="text" id="location" value="{{ default_location }}" placeholder="City, state or lat,lon" aria-label="Location">
+        <button id="go">Look up</button>
+      </div>
+      <div id="result"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <header>
+      <h2>Tool calls</h2>
+      <span class="place" id="callcount">—</span>
+    </header>
+    <div class="body log" id="log"><p class="empty">Loading…</p></div>
+  </section>
+
+</div>
+
+<script>
+const JUDGMENT_TOOLS = ["predict_umbrella_needed", "get_travel_recommendation", "compare_locations"];
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => (
+    {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]
+  ));
+}
+
+function num(value, suffix = "") {
+  return value === null || value === undefined ? "—" : `${Math.round(value)}${suffix}`;
+}
+
+async function lookup() {
+  const button = document.getElementById("go");
+  const location = document.getElementById("location").value.trim();
+  const target = document.getElementById("result");
+  if (!location) { return; }
+
+  button.disabled = true;
+  target.innerHTML = '<p class="empty">Fetching…</p>';
+
+  try {
+    const response = await fetch(`/api/lookup?location=${encodeURIComponent(location)}`);
+    const data = await response.json();
+    if (!response.ok) {
+      target.innerHTML = `<p class="error-note">${esc(data.error)}</p>`;
+      return;
+    }
+    render(data);
+  } catch (err) {
+    target.innerHTML = `<p class="error-note">Could not reach the app: ${esc(err.message)}</p>`;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function render(data) {
+  const now = data.current;
+  const rec = data.recommendation;
+  document.getElementById("source").textContent = now.source;
+
+  const rows = data.forecast.days.map(day => `
+    <tr>
+      <td>${esc(day.date)}</td>
+      <td>${esc(day.conditions || "—")}</td>
+      <td class="num">${num(day.high_c, "°")}</td>
+      <td class="num">${num(day.low_c, "°")}</td>
+      <td class="num">${num(day.precip_chance_pct, "%")}</td>
+    </tr>`).join("");
+
+  const alerts = (data.alerts.alerts || []).map(a => `
+    <div class="alert ${a.severity === "Severe" || a.severity === "Extreme" ? "" : "moderate"}">
+      <h3>${esc(a.event)}</h3>
+      <p>${esc(a.headline || a.area || "")}</p>
+    </div>`).join("");
+
+  document.getElementById("result").innerHTML = `
+    <div class="readout">
+      <div class="temp">${num(now.temperature_c)}<span>°C · ${num(now.temperature_f)}°F</span></div>
+      <div>
+        <div class="conditions">${esc(now.conditions)}</div>
+        <div class="place">${esc(now.location.name)}</div>
+      </div>
+    </div>
+
+    <dl class="metrics">
+      <div class="metric"><dt>Feels like</dt><dd>${num(now.feels_like_c, "°")}</dd></div>
+      <div class="metric"><dt>Humidity</dt><dd>${num(now.humidity_pct, "%")}</dd></div>
+      <div class="metric"><dt>Wind</dt><dd>${num(now.wind_kph)} <span style="font-size:11px">kph</span></dd></div>
+      <div class="metric"><dt>Umbrella</dt><dd>${esc(rec.umbrella)}</dd></div>
+    </dl>
+
+    <div class="verdict">
+      <div class="score">Travel score <b>${rec.score}/100</b> · ${esc(rec.rating)}</div>
+      <p>${esc(rec.clothing)}</p>
+      <p>${esc(rec.umbrella_reason)}</p>
+      <ul>${rec.deductions.map(d => `<li>${esc(d)}</li>`).join("")}</ul>
+    </div>
+
+    ${alerts}
+    ${data.alerts.note ? `<p class="empty">${esc(data.alerts.note)}</p>` : ""}
+
+    <table>
+      <thead><tr><th>Date</th><th>Conditions</th><th class="num">High</th><th class="num">Low</th><th class="num">Precip</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+async function loadLog() {
+  const target = document.getElementById("log");
+  try {
+    const response = await fetch("/api/calls?limit=40");
+    const data = await response.json();
+
+    if (data.error) {
+      target.innerHTML = `<p class="error-note">Tool log unavailable: ${esc(data.error)}</p>
+        <p class="empty">Create the weather_agent_queries table from sql/schema_weather.sql, then reload.</p>`;
+      return;
+    }
+    if (!data.calls.length) {
+      target.innerHTML = '<p class="empty">No tool calls yet. Ask the agent a weather question and it will show up here.</p>';
+      document.getElementById("callcount").textContent = "0 calls";
+      return;
+    }
+
+    document.getElementById("callcount").textContent = `${data.calls.length} calls`;
+    target.innerHTML = data.calls.map(call => {
+      const classes = call.status === "error"
+        ? "error"
+        : (JUDGMENT_TOOLS.includes(call.tool_name) ? "judgment" : "");
+      const headline = call.status === "error" ? call.error_message : (call.verdict || "—");
+      const where = [call.resolved_location || call.location_input, call.source].filter(Boolean).join(" · ");
+      const when = call.created_at ? new Date(call.created_at).toLocaleTimeString() : "";
+      return `
+        <div class="call ${classes}">
+          <div class="rail"></div>
+          <div class="content">
+            <div class="tool">${esc(call.tool_name)}</div>
+            <div class="headline">${esc(headline)}</div>
+            <div class="meta">${esc(where)}${call.user_email ? " · " + esc(call.user_email) : ""}</div>
+          </div>
+          <time>${esc(when)}</time>
+        </div>`;
+    }).join("");
+  } catch (err) {
+    target.innerHTML = `<p class="error-note">Could not load the tool log: ${esc(err.message)}</p>`;
+  }
+}
+
+document.getElementById("go").addEventListener("click", lookup);
+document.getElementById("location").addEventListener("keydown", e => {
+  if (e.key === "Enter") { lookup(); }
+});
+
+lookup();
+loadLog();
+setInterval(loadLog, 15000);
+</script>
+
+</body>
+</html>
